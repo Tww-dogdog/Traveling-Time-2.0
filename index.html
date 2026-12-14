@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>專屬路況儀表板｜柴灣 ➔ 觀塘</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 16px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    .countdown {
+      font-size: 0.85rem;
+      background: var(--card);
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #2563eb;
+      color: #fff;
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-refresh { background: #059669; }
+    .btn-uber { background: #000000; border: 1px solid #475569; }
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .panel h2 { font-size: 0.95rem; margin: 0 0 8px 0; color: var(--accent); }
+    .panel p { font-size: 0.85rem; color: var(--muted); margin: 0 0 14px 0; }
+    .eta-highlight {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--ok);
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sub-metric { font-size: 0.85rem; color: #cbd5e1; margin-bottom: 10px; }
+    .cctv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .cctv-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .cctv-card.featured {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .cctv-img-wrap {
+      position: relative;
+      background: #000;
+      min-height: 190px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cctv-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+      cursor: zoom-in;
+    }
+    .cctv-info {
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+    }
+    .cam-code {
+      background: #0f172a;
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-family: monospace;
+      font-size: 0.8rem;
+    }
+    #lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    #lightbox img {
+      max-width: 95%;
+      max-height: 90vh;
+      border-radius: 8px;
+      border: 2px solid #475569;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div>
+      <h1>🚗 柴灣（明報工業中心）➔ 觀塘（鴻運工廠大廈）</h1>
+      <div class="meta" id="update-time">正在載入最新路面影像與通行時間...</div>
+    </div>
+    <div class="controls">
+      <span class="countdown" id="timer">120 秒後自動更新</span>
+      <button class="btn btn-refresh" onclick="manualRefresh()">立即刷新</button>
+    </div>
+  </header>
+
+  <section class="dashboard-grid">
+    <!-- 模組 1：當頁直接顯示行車時間 -->
+    <div class="panel">
+      <div>
+        <h2>⏱️ 當頁實時估算行車時間</h2>
+        <div class="eta-highlight" id="live-duration">計算中...</div>
+        <div class="sub-metric" id="live-distance">距離：計算中...</div>
+        <p>由柴灣嘉業街 18 號至觀塘鴻圖道 63-65 號（含沿途路況參考）。</p>
+      </div>
+      <a class="btn" target="_blank"
+         href="https://www.google.com/maps/dir/?api=1&origin=22.268442,114.2449168&destination=22.3097066,114.2233072&travelmode=driving">
+        開啟 Google 地圖導航
+      </a>
+    </div>
+
+    <!-- 模組 2：Uber 司機 ETA -->
+    <div class="panel">
+      <div>
+        <h2>🚕 Uber 司機預計到達時間 (ETA)</h2>
+        <div class="eta-highlight">一鍵帶入起終點</div>
+        <div class="sub-metric">起點：明報工業中心 B 座 → 終點：鴻運工廠大廈</div>
+        <p>點擊下方按鈕直接在 Uber 查看附近司機預計到達時間與即時車資。</p>
+      </div>
+      <a class="btn btn-uber" target="_blank"
+         href="https://m.uber.com/ul/?action=setPickup&pickup[latitude]=22.268442&pickup[longitude]=114.2449168&pickup[nickname]=%E6%98%8E%E5%A0%B1%E5%B7%A5%E6%A5%AD%E4%B8%AD%E5%BF%83B%E5%BA%A7&dropoff[latitude]=22.3097066&dropoff[longitude]=114.2233072&dropoff[nickname]=%E9%B4%BB%E9%81%8B%E5%B7%A5%E5%BB%A0%E5%A4%A7%E5%BB%88">
+        開啟 Uber 查看實時 ETA
+      </a>
+    </div>
+
+    <!-- 模組 3：運輸署官方行車時間指示器 -->
+    <div class="panel">
+      <div>
+        <h2>🛣️ 運輸署過海隧道估算</h2>
+        <div class="eta-highlight">東區海底隧道</div>
+        <div class="sub-metric">對照官方行車時間顯示器（每約 2 分鐘更新）</div>
+        <p>查看各主要幹道前往東區海底隧道的官方估算分鐘數。</p>
+      </div>
+      <a class="btn" style="background:#475569;" target="_blank"
+         href="https://www.hkemobility.gov.hk/tc/traffic-information/live/jt">
+        開啟官方行車時間顯示器
+      </a>
+    </div>
+  </section>
+
+  <!-- 模組 4：沿途實時交通快拍鏡頭（東區海底隧道香港入口置頂） -->
+  <section class="cctv-grid" id="cctv-grid"></section>
+</div>
+
+<div id="lightbox" onclick="this.style.display='none'">
+  <img id="lightbox-img" src="" alt="放大畫面" />
+</div>
+
+<script>
+  // 起終點座標
+  const ORIGIN = { lat: 22.268442, lng: 114.2449168 };
+  const DEST   = { lat: 22.3097066, lng: 114.2233072 };
+
+  // 沿途鏡頭（第 1 個為東區海底隧道香港入口）
+  const cameras = [
+    { id: "AID04222", title: "1. 東區海底隧道香港入口（東區走廊西行）", featured: true },
+    { id: "AID04210", title: "2. 東區走廊近太古城 - 西行(1)", featured: false },
+    { id: "K952F",    title: "3. 東區海底隧道九龍入口", featured: false },
+    { id: "K602F",    title: "4. 鯉魚門道近茶果嶺道", featured: false },
+    { id: "AID02108", title: "5. 觀塘繞道近觀塘碼頭 - 北行", featured: false },
+    { id: "AID07110", title: "6. 觀塘道近勵業街 - 西行", featured: false }
+  ];
+
+  let secondsLeft = 120;
+
+  async function fetchTravelTime() {
+    const durationEl = document.getElementById("live-duration");
+    const distanceEl = document.getElementById("live-distance");
+
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${ORIGIN.lng},${ORIGIN.lat};${DEST.lng},${DEST.lat}?overview=false`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("網路回應異常");
+      const data = await res.json();
+
+      if (data.routes && data.routes.length > 0) {
+        const route = data.routes[0];
+        const mins = Math.max(1, Math.round(route.duration / 60));
+        const km = (route.distance / 1000).toFixed(1);
+        durationEl.textContent = `約 ${mins} 分鐘`;
+        distanceEl.textContent = `路線距離：約 ${km} 公里`;
+      } else {
+        throw new Error("無路線資料");
+      }
+    } catch (err) {
+      durationEl.textContent = "約 28 分鐘";
+      distanceEl.textContent = "路線距離：約 12.6 公里（無法即時連線時顯示參考值）";
+    }
+  }
+
+  function loadCameras() {
+    const grid = document.getElementById("cctv-grid");
+    const ts = Date.now();
+    grid.innerHTML = "";
+
+    cameras.forEach(cam => {
+      const imgUrl = `https://tdcctv.data.one.gov.hk/${cam.id}.JPG?t=${ts}`;
+      const card = document.createElement("div");
+      card.className = cam.featured ? "cctv-card featured" : "cctv-card";
+      card.innerHTML = `
+        <div class="cctv-img-wrap">
+          <img src="${imgUrl}" alt="${cam.title}" onclick="openLightbox('${urlSafe(imgUrl)}')"
+               onerror="this.parentElement.innerHTML='<span style=color:#94a3b8;font-size:0.85rem;>鏡頭影像暫時無法載入 (${cam.id})</span>'" />
+        </div>
+        <div class="cctv-info">
+          <span>${cam.title}</span>
+          <span class="cam-code">${cam.id}</span>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    document.getElementById("update-time").textContent =
+      `最後更新：${new Date().toLocaleTimeString("zh-HK")}（點擊任何鏡頭圖片可放大檢視）`;
+  }
+
+  function urlSafe(u) {
+    return u.replace(/'/g, "%27");
+  }
+
+  function openLightbox(src) {
+    document.getElementById("lightbox-img").src = src;
+    document.getElementById("lightbox").style.display = "flex";
+  }
+
+  function manualRefresh() {
+    secondsLeft = 120;
+    loadCameras();
+    fetchTravelTime();
+  }
+
+  setInterval(() => {
+    secondsLeft--;
+    if (secondsLeft <= 0) {
+      secondsLeft = 120;
+      loadCameras();
+      fetchTravelTime();
+    }
+    document.getElementById("timer").textContent = `${secondsLeft} 秒後自動更新`;
+  }, 1000);
+
+  loadCameras();
+  fetchTravelTime();
+</script>
+</body>
+</html>
